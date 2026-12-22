@@ -34,7 +34,8 @@ import {
 import Exhibit from "./exhibit";
 const Admin = lazy(() => import("./admin")),
   Exam = lazy(() => import("./exam")),
-  Study = lazy(() => import("./study"));
+  Study = lazy(() => import("./study")),
+  Pyqs = lazy(() => import("./pyqs"));
 const info = {
   about: [
     "About the academy",
@@ -670,6 +671,8 @@ export default function Academy({ initial }) {
               <Home />
             ) : !data ? (
               <Load error={error} />
+            ) : page === "pyqs" ? (
+              <Pyqs />
             ) : [
                 "net",
                 "upsc",
