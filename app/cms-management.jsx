@@ -9,7 +9,6 @@ export function MediaPicker({ select, close }) {
   const { cms } = useApp();
   return <Sheet title="Choose an image" close={close}>{cms?.permissions?.includes('media') ? <MediaLibrary choose={select} /> : <p>Your account needs Media uploads permission to browse or upload images. Ask the owner to grant it.</p>}</Sheet>;
 }
-
 export function MediaLibrary({ choose }) {
   const { guard, notify } = useApp();
   const [tick, setTick] = useState(0);
@@ -25,13 +24,17 @@ export function MediaLibrary({ choose }) {
     await api('cms-media-edit', edit);
     setEdit(null); setTick(n => n + 1); notify('File details saved');
   }
+  async function previewFile(file) {
+    const result = await api('cms-file', { id: file.id });
+    setPreview({ ...result, name: file.filename });
+  }
   return <div className="stack">
     <div className="row"><Upload label="Upload image or PDF" onDone={() => setTick(n => n + 1)} /><input aria-label="Search media" placeholder="Search files" value={search} onChange={e => setSearch(e.target.value)} /><select aria-label="Filter media folder" value={folder} onChange={e => setFolder(e.target.value)}><option value="">All folders</option>{[...new Set(data.files.map(f => f.folder).filter(Boolean))].map(name => <option key={name}>{name}</option>)}</select><label><input type="checkbox" checked={trash} onChange={e => setTrash(e.target.checked)} />Recycle bin</label></div>
     <p className="meta">{data.files.length} material files | Known size {(data.files.reduce((sum, file) => sum + (file.bytes || 0), 0) / 1048576).toFixed(2)} MB. Older uploads may not have recorded sizes. Files referenced by content or version history cannot be deleted.</p>
     <div className="grid">{files.map(file => <div className="card stack" key={file.id}>
       {file.type.startsWith('image/') && !file.archived ? <CmsImage file={file.id} alt={file.filename} /> : <strong>{file.type === 'application/pdf' ? 'PDF document' : 'Archived image'}</strong>}
       <strong>{file.filename}</strong><span className="meta">{file.folder || 'Unfiled'} | {file.bytes == null ? 'Size not recorded' : Math.ceil(file.bytes / 1024) + ' KB'}</span>
-      <div className="row">{choose && !file.archived && <button onClick={() => select(file.id)}>Use this image</button>}<button onClick={() => setEdit({ id: file.id, filename: file.filename, folder: file.folder || '', archived: !!file.archived })}>Rename / organise</button>{!file.archived && <button onClick={() => guard(async () => setPreview({ ...await api('cms-file', { id: file.id }), name: file.filename })))}>Preview file</button>}</div>
+      <div className="row">{choose && !file.archived && <button onClick={() => select(file.id)}>Use this image</button>}<button onClick={() => setEdit({ id: file.id, filename: file.filename, folder: file.folder || '', archived: !!file.archived })}>Rename / organise</button>{!file.archived && <button onClick={() => guard(() => previewFile(file))}>Preview file</button>}</div>
     </div>)}</div>
     {!files.length && <p>No matching files.</p>}
     {edit && <Sheet title="File details" close={() => setEdit(null)}><Field label="Filename" value={edit.filename} on={filename => setEdit({ ...edit, filename })} /><Field label="Folder" value={edit.folder} on={folder => setEdit({ ...edit, folder })} /><label><input type="checkbox" checked={edit.archived} onChange={e => setEdit({ ...edit, archived: e.target.checked })} />Move to recycle bin</label><button onClick={() => guard(save)}>Save file details</button><p>Replace a file by uploading a new version and selecting it in the content editor. The old file remains available to version history.</p></Sheet>}
