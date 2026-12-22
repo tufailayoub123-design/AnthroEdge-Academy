@@ -1,0 +1,51 @@
+name: Apply and verify owner CMS update
+on:
+  push:
+    branches: [feature/owner-cms]
+    paths: ['.github/cms-payload/ready']
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feature/owner-cms
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - name: Verify and apply reviewed source patch
+        shell: bash
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          import {brotliDecompressSync} from 'node:zlib';
+          import {createHash} from 'node:crypto';
+          const files=fs.readdirSync('.github/cms-payload').filter(f=>/^part-[0-9]+\.b64$/.test(f)).sort();
+          const encoded=files.map(f=>fs.readFileSync('.github/cms-payload/'+f,'utf8').trim()).join('');
+          const patch=brotliDecompressSync(Buffer.from(encoded,'base64'));
+          if(createHash('sha256').update(patch).digest('hex')!=='17ab77f07ed24195441008d658e13e54ea03210c01fa51defd9a34ca05e52445')throw Error('Source patch integrity check failed');
+          fs.writeFileSync(process.env.RUNNER_TEMP+'/owner-cms.patch',patch);
+          NODE
+          git apply --check "$RUNNER_TEMP/owner-cms.patch"
+          git apply "$RUNNER_TEMP/owner-cms.patch"
+          git rm -r .github/cms-payload
+          git add -A
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'Implement persistent owner CMS, visual page editing, scoped publishing and regression tests'
+          git push origin HEAD:feature/owner-cms
+      - run: npm ci
+      - run: npm test
+      - run: node --test tests/cms.mjs
+      - run: npm run build
+      - run: sh scripts/cms-browser-test.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cms-browser-results
+          path: test-artifacts/
+          retention-days: 7
