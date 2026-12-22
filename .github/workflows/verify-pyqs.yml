@@ -1,0 +1,83 @@
+name: Verify and connect PYQ hub
+on:
+  push:
+    branches: [feature/owner-cms]
+    paths:
+      - '.github/workflows/verify-pyqs.yml'
+      - 'scripts/integrate-pyqs.py'
+      - 'scripts/pyqs-browser-test.sh'
+      - 'tests/pyq*.mjs'
+      - 'app/pyq*'
+      - 'lib/pyq*'
+permissions:
+  contents: write
+concurrency:
+  group: pyq-integration
+  cancel-in-progress: false
+defaults:
+  run:
+    shell: bash
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - name: Connect PYQ page without touching production data
+        run: python3 scripts/integrate-pyqs.py
+      - name: Navigation, session and database persistence regressions
+        run: |
+          set -euo pipefail
+          mkdir -p test-artifacts
+          node --test tests/pyqs.mjs tests/pyq-worksheet.mjs 2>&1 | tee test-artifacts/pyq-unit-tests.txt
+      - name: Install existing project dependencies
+        run: npm ci
+      - name: Existing academy acceptance checks
+        run: |
+          set -euo pipefail
+          npm test 2>&1 | tee test-artifacts/academy-acceptance.txt
+      - name: Production build
+        run: |
+          set -euo pipefail
+          npm run build 2>&1 | tee test-artifacts/pyq-build.txt
+      - name: Desktop and touch browser checks
+        run: |
+          set -euo pipefail
+          sh scripts/pyqs-browser-test.sh 2>&1 | tee test-artifacts/pyq-browser-run.txt
+          node --input-type=module -e "import fs from 'node:fs'; const r=JSON.parse(fs.readFileSync('test-artifacts/pyq-browser-results.json','utf8')); if(r.passed!==true)process.exit(1);"
+      - name: Commit verified route integration
+        run: |
+          git add app/academy.jsx app/pyqs.jsx
+          if ! git diff --cached --quiet; then
+            git config user.name 'github-actions[bot]'
+            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            git commit -m 'Connect tested PYQ column and June answer sheet to existing academy'
+            git push origin HEAD:feature/owner-cms
+          fi
+      - name: Archive source and verification evidence
+        if: always()
+        run: |
+          mkdir -p test-artifacts
+          git rev-parse HEAD > test-artifacts/source-commit.txt
+          git diff --stat > test-artifacts/source-diff.txt
+          python3 - <<'PY'
+          import subprocess, zipfile
+          from pathlib import Path
+          names = subprocess.check_output(['git','ls-files'], text=True).splitlines()
+          with zipfile.ZipFile('test-artifacts/pyq-source.zip','w',zipfile.ZIP_DEFLATED) as out:
+              for name in names:
+                  path = Path(name)
+                  if path.is_file(): out.write(path, name)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pyq-verification
+          path: test-artifacts/
+          retention-days: 7
