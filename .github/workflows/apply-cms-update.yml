@@ -1,14 +1,23 @@
-name: Apply and verify owner CMS update
+name: Integrate and verify owner CMS
 on:
   push:
     branches: [feature/owner-cms]
-    paths: ['.github/cms-payload/ready']
+    paths:
+      - '.github/workflows/apply-cms-update.yml'
+      - 'scripts/integrate-owner-cms.py'
+      - 'scripts/cms-browser-test.sh'
+      - 'tests/cms*.mjs'
+      - 'app/cms*'
+      - 'lib/cms*'
 permissions:
   contents: write
+concurrency:
+  group: owner-cms-integration
+  cancel-in-progress: false
 jobs:
-  apply:
+  integrate:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
         with:
@@ -17,35 +26,45 @@ jobs:
         with:
           node-version: '24'
           cache: npm
-      - name: Verify and apply reviewed source patch
-        shell: bash
-        run: |
-          node --input-type=module <<'NODE'
-          import fs from 'node:fs';
-          import {brotliDecompressSync} from 'node:zlib';
-          import {createHash} from 'node:crypto';
-          const files=fs.readdirSync('.github/cms-payload').filter(f=>/^part-[0-9]+\.b64$/.test(f)).sort();
-          const encoded=files.map(f=>fs.readFileSync('.github/cms-payload/'+f,'utf8').trim()).join('');
-          const patch=brotliDecompressSync(Buffer.from(encoded,'base64'));
-          if(createHash('sha256').update(patch).digest('hex')!=='12ad9535cb70f919f7e3caed483c223395dd217dff8b0a5c7614b2faf02ef0bf')throw Error('Source patch integrity check failed');
-          fs.writeFileSync(process.env.RUNNER_TEMP+'/owner-cms.patch',patch);
-          NODE
-          git apply --check "$RUNNER_TEMP/owner-cms.patch"
-          git apply "$RUNNER_TEMP/owner-cms.patch"
-          git rm -r .github/cms-payload
-          git add -A
-          git config user.name 'github-actions[bot]'
-          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git commit -m 'Implement persistent owner CMS, visual page editing, scoped publishing and regression tests'
-          git push origin HEAD:feature/owner-cms
+      - name: Integrate existing application without replacing it
+        run: python3 scripts/integrate-owner-cms.py
+      - name: CMS backend and recovery regressions
+        run: node --test tests/cms.mjs
       - run: npm ci
-      - run: npm test
-      - run: node --test tests/cms.mjs
-      - run: npm run build
-      - run: sh scripts/cms-browser-test.sh
+      - name: Existing acceptance tests
+        run: npm test
+      - name: Production build
+        run: npm run build
+      - name: Browser and touch editing checks
+        run: sh scripts/cms-browser-test.sh
+      - name: Commit verified integration only
+        run: |
+          git add app/academy.jsx app/admin.jsx app/layout.tsx app/page.tsx 'app/[...slug]/page.tsx' app/sitemap.ts lib/server.mjs lib/cms-metadata.ts tests/acceptance.mjs
+          if ! git diff --cached --quiet; then
+            git config user.name 'github-actions[bot]'
+            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            git commit -m 'Connect verified CMS to existing academy routes and persistent backend'
+            git push origin HEAD:feature/owner-cms
+          fi
+      - name: Archive source and verification output
+        if: always()
+        run: |
+          mkdir -p test-artifacts
+          git rev-parse HEAD > test-artifacts/source-commit.txt
+          git diff --stat > test-artifacts/integration-diff.txt
+          python3 - <<'PY'
+          import subprocess, zipfile
+          from pathlib import Path
+          names = set(subprocess.check_output(['git','ls-files'],text=True).splitlines())
+          names.add('lib/cms-metadata.ts')
+          with zipfile.ZipFile('test-artifacts/verified-source.zip','w',zipfile.ZIP_DEFLATED) as out:
+              for name in sorted(names):
+                  path=Path(name)
+                  if path.is_file(): out.write(path,name)
+          PY
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: cms-browser-results
+          name: owner-cms-verification
           path: test-artifacts/
           retention-days: 7
