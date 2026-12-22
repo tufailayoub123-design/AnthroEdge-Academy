@@ -27,7 +27,7 @@ jobs:
           const files=fs.readdirSync('.github/cms-payload').filter(f=>/^part-[0-9]+\.b64$/.test(f)).sort();
           const encoded=files.map(f=>fs.readFileSync('.github/cms-payload/'+f,'utf8').trim()).join('');
           const patch=brotliDecompressSync(Buffer.from(encoded,'base64'));
-          if(createHash('sha256').update(patch).digest('hex')!=='17ab77f07ed24195441008d658e13e54ea03210c01fa51defd9a34ca05e52445')throw Error('Source patch integrity check failed');
+          if(createHash('sha256').update(patch).digest('hex')!=='12ad9535cb70f919f7e3caed483c223395dd217dff8b0a5c7614b2faf02ef0bf')throw Error('Source patch integrity check failed');
           fs.writeFileSync(process.env.RUNNER_TEMP+'/owner-cms.patch',patch);
           NODE
           git apply --check "$RUNNER_TEMP/owner-cms.patch"
