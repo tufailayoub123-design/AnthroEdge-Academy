@@ -32,7 +32,8 @@ import {
   href,
 } from "./shared";
 import Exhibit from "./exhibit";
-const Admin = lazy(() => import("./admin")),
+const OwnerDashboard = lazy(() => import("./owner-dashboard")),
+  Admin = lazy(() => import("./admin")),
   Exam = lazy(() => import("./exam")),
   Study = lazy(() => import("./study")),
   Pyqs = lazy(() => import("./pyqs"));
@@ -135,6 +136,7 @@ function Header({ dark, theme }) {
             })}
         </nav>
         <div className="row account">
+          {me?.role === "owner" && <Link className="btn" to="/owner">Owner Dashboard</Link>}
           <button
             className="icon"
             onClick={() => show(true)}
@@ -683,6 +685,8 @@ export default function Academy({ initial }) {
                 "topic",
               ].includes(page) ? (
               <Catalog page={page} />
+            ) : page === "owner" ? (
+              <OwnerDashboard />
             ) : page === "admin" ? (
               <Admin />
             ) : ["test", "attempt"].includes(page) ? (

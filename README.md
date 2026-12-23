@@ -64,3 +64,14 @@ Before opening enrolment, validate the email match and recovery flow with your h
 
 Original procedural geometry, illustrations and source generators are under art. The handaxe has baked lighting. The vessel and family diagram are illustrative teaching models. The site uses locally bundled Source Serif 4 and DM Sans, Lucide icons, Three.js, KaTeX and PDF.js. The bundled worker includes its license. See package-lock.json for exact versions. Test coverage and known limits are in TEST-RESULTS.md.
 
+
+
+## Controlled Phase 1 owner dashboard
+
+Work on `phase/1-owner-dashboard` is restricted to Phase 1. The existing site and `/admin` tools remain; `/owner` adds owner-only database reporting. Course locking is Phase 2 and has not been started. See [DEVELOPMENT_PROGRESS.md](DEVELOPMENT_PROGRESS.md), [owner approval protocol](docs/development/OWNER_APPROVAL_PROTOCOL.md) and [Phase 1 owner guide](docs/development/PHASE_1_OWNER_GUIDE.md).
+
+This phase adds no database migration, new payment integration or production deployment. Missing later-phase schema is displayed as unavailable, not invented data. Test/legacy payments are not certified live revenue.
+
+Verify with `node --test tests/owner-dashboard.mjs tests/pyqs.mjs tests/pyq-worksheet.mjs`, `npm test`, `npm run build`, and the isolated browser checks in `.github/workflows/phase1.yml`. Never use the local-development identity mechanism on a public host. Keep the existing Site identity gateway and DB/BUCKET bindings.
+
+Do not start another phase or publish to production without explicit owner approval.

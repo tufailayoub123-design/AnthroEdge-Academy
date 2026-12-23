@@ -140,7 +140,8 @@ export default function Admin() {
   return <Panel owner={me.role === "owner"} />;
 }
 function Panel({ owner }) {
-  const [tab, T] = useState("Materials"),
+  const {query} = useApp();
+  const [tab, T] = useState(query.get("tab") || "Materials"),
     [tick, R] = useState(0),
     [edit, E] = useState(null),
     [data, , err] = useLoad("admin", {}, tick),
@@ -194,7 +195,7 @@ function Panel({ owner }) {
   ];
   const status = (state, ids = chosen) =>
     mutate("status", { state, ids, due: stamp(date) });
-  const filter = resources.filter((x) =>
+  const filter = resources.filter(x => !query.get("filter") || (query.get("filter") === "pyq" ? !!x.data.year : x.kind === query.get("filter"))).filter((x) =>
     (
       x.data.title +
       " " +
@@ -220,6 +221,7 @@ function Panel({ owner }) {
     <div className="admin">
       <aside>
         <h3>Academy desk</h3>
+        {owner && <Link className="btn" to="/owner">Owner Dashboard</Link>}
         {tabs.map((t) => (
           <button
             key={t}
