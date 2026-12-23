@@ -1,0 +1,90 @@
+name: Phase 1 owner dashboard verification
+on:
+  push:
+    branches: [phase/1-owner-dashboard]
+    paths:
+      - '.github/workflows/phase1.yml'
+      - 'app/owner-dashboard.*'
+      - 'lib/owner-dashboard.mjs'
+      - 'tests/owner*.mjs'
+      - 'scripts/owner-browser-test.sh'
+      - 'scripts/integrate-phase1.py'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: owner-phase-1
+  cancel-in-progress: false
+defaults:
+  run:
+    shell: bash
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - name: Connect Phase 1 only and confirm idempotence
+        run: |
+          set -euo pipefail
+          mkdir -p test-artifacts
+          python3 scripts/integrate-phase1.py
+          git diff > test-artifacts/integration-first.patch
+          python3 scripts/integrate-phase1.py
+          git diff > test-artifacts/integration-second.patch
+          cmp test-artifacts/integration-first.patch test-artifacts/integration-second.patch
+      - name: Owner authorisation, database and PYQ regressions
+        run: |
+          set -euo pipefail
+          node --test tests/owner-dashboard.mjs tests/pyqs.mjs tests/pyq-worksheet.mjs 2>&1 | tee test-artifacts/phase1-regressions.txt
+      - name: Install unchanged application dependencies
+        run: npm ci
+      - name: Existing academy acceptance tests
+        run: |
+          set -euo pipefail
+          npm test 2>&1 | tee test-artifacts/academy-acceptance.txt
+      - name: Production build
+        run: |
+          set -euo pipefail
+          npm run build 2>&1 | tee test-artifacts/phase1-build.txt
+      - name: Desktop, tablet and phone owner workflows
+        run: |
+          set -euo pipefail
+          sh scripts/owner-browser-test.sh 2>&1 | tee test-artifacts/owner-browser-run.txt
+          node --input-type=module -e "import fs from 'node:fs'; const r=JSON.parse(fs.readFileSync('test-artifacts/owner-browser-results.json','utf8')); if(r.passed!==true)process.exit(1);"
+      - name: Preserve verified integration on the Phase 1 branch only
+        run: |
+          git add app/academy.jsx app/admin.jsx lib/server.mjs README.md
+          if ! git diff --cached --quiet; then
+            git config user.name 'github-actions[bot]'
+            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            git commit -m 'Phase 1 - Owner Dashboard: connect verified route, API and existing management links'
+            git push origin HEAD:phase/1-owner-dashboard
+          fi
+      - name: Record source and verification evidence
+        if: always()
+        run: |
+          mkdir -p test-artifacts
+          git rev-parse HEAD > test-artifacts/source-commit.txt
+          git diff --stat > test-artifacts/uncommitted-diff.txt
+          python3 - <<'PY'
+          import subprocess,zipfile
+          from pathlib import Path
+          paths=subprocess.check_output(['git','ls-files'],text=True).splitlines()
+          with zipfile.ZipFile('test-artifacts/phase1-source.zip','w',zipfile.ZIP_DEFLATED) as archive:
+              for name in paths:
+                  p=Path(name)
+                  if p.is_file(): archive.write(p,name)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: phase1-owner-verification
+          path: test-artifacts/
+          retention-days: 7
