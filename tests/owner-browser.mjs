@@ -36,9 +36,13 @@ try{
   for(const [name,width,height,touch] of [['desktop',1440,1050,false],['tablet',820,1180,true],['phone',390,844,true]]){
     const context=await browser.newContext({viewport:{width,height},hasTouch:touch,isMobile:touch});page=await context.newPage();page.on('pageerror',e=>errors.push(String(e)));await signin(page);
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+2),false,name+' has horizontal page overflow');
+    const heading=await page.locator('.owner-heading').evaluate(el=>({background:getComputedStyle(el).backgroundColor,color:getComputedStyle(el).color,ink:getComputedStyle(el).getPropertyValue('--ink').trim()}));
+    assert.equal(heading.background,'rgba(0, 0, 0, 0)',name+' heading must not inherit the dark site navigation background');
+    assert(heading.ink,'Theme text colour must be defined');
     if(touch){await page.getByRole('button',{name:'Reset',exact:true}).tap();await ready(page);}
+    await page.evaluate(()=>window.scrollTo(0,0));
     await page.screenshot({path:'test-artifacts/owner-'+name+'.png',fullPage:true});
-    checks.push(name+': responsive dashboard, no document overflow'+(touch?', touch Reset control verified.':'.'));
+    checks.push(name+': responsive dashboard, corrected heading styles, no document overflow'+(touch?', touch Reset control verified.':'.'));
     await context.close();
   }
   assert.deepEqual(errors,[],'Browser page errors');
